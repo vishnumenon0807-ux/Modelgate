@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>modelgate dashboard</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f4ff; --card: #ffffff; --ink: #1d1b2f; --muted: #6f6c85; --line: #e4e1f5; --soft: #f1effc;
+    --c1: #4f6bff; --c2: #a04df5; --c3: #0fae9c; --c4: #ff7a33;
+    --ok: #16a765; --ok-bg: #e3f8ee; --warn: #c97c00; --warn-bg: #fff3d6; --bad: #e0425b; --bad-bg: #ffe6ea;
+    --shadow: 0 6px 24px rgba(79, 70, 160, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) {
+      --bg: #12111a; --card: #1c1a29; --ink: #f1eeff; --muted: #a29fba; --line: #312e45; --soft: #262338;
+      --ok-bg: #133a2a; --warn-bg: #40300d; --bad-bg: #45191f; --shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    }
+  }
+  :root[data-theme=dark] {
+      --bg: #12111a; --card: #1c1a29; --ink: #f1eeff; --muted: #a29fba; --line: #312e45; --soft: #262338;
+      --ok-bg: #133a2a; --warn-bg: #40300d; --bad-bg: #45191f; --shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    color-scheme: dark;
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 1040px; margin: 0 auto; padding: 0 16px 48px; }
+  a { color: var(--c1); }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  [hidden] { display: none !important; }
+  .hero { background: linear-gradient(120deg, #0fae9c 0%, #4f6bff 50%, #a04df5 100%); color: #fff; padding: 26px 16px 58px; }
+  .hero-in { max-width: 1040px; margin: 0 auto; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .hero h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.3px; } .hero p { margin: 0; opacity: .92; }
+  .hero nav a { color: #fff; background: rgba(255, 255, 255, .18); padding: 6px 14px; border-radius: 999px; text-decoration: none; font-size: 13px; font-weight: 600; margin-left: 6px; display: inline-block; }
+  .hero nav button { color: #fff; background: rgba(255, 255, 255, .18); border: 0; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; margin-left: 6px; box-shadow: none; cursor: pointer; }
+  .bar-top { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 14px; margin: -34px 0 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .live { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--ok); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot.on { animation: none; } }
+  form.login { display: flex; gap: 8px; flex: 1; min-width: 240px; }
+  input[type=password] { font: inherit; flex: 1; padding: 9px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; }
+  button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  button.primary { background: var(--c1); border-color: var(--c1); color: #fff; }
+  .seg { display: inline-flex; background: var(--soft); padding: 3px; border-radius: 10px; }
+  .seg button { border: 0; background: transparent; padding: 5px 12px; border-radius: 8px; font-size: 13px; }
+  .seg button.on { background: var(--c1); color: #fff; }
+  .model { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 18px; margin: 16px 0; border-top: 5px solid var(--c3); }
+  .model h2 { margin: 0 0 10px; font-size: 20px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .tile { background: var(--soft); border-radius: 14px; padding: 10px 14px; border-left: 5px solid var(--tone, var(--c1)); }
+  .tile b { display: block; font-size: 22px; letter-spacing: -.3px; } .tile span { font-size: 12px; color: var(--muted); }
+  .tile.good { --tone: var(--ok); } .tile.warn { --tone: var(--warn); } .tile.bad { --tone: var(--bad); }
+  .versions { display: grid; gap: 8px; margin: 12px 0; }
+  .ver { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: center; background: var(--soft); border-radius: 12px; padding: 8px 12px; }
+  .ver .name { font-weight: 700; display: flex; gap: 8px; align-items: center; }
+  .ver progress { width: 100%; height: 8px; accent-color: var(--c3); }
+  .ver .facts { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--muted); white-space: nowrap; }
+  .pill.production, .pill.ok, .pill.good { background: var(--ok-bg); color: var(--ok); }
+  .pill.canary, .pill.shadow, .pill.ab, .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.alert, .pill.bad { background: var(--bad-bg); color: var(--bad); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin-top: 12px; }
+  .chart { background: var(--soft); border-radius: 14px; padding: 10px 12px 6px; }
+  .chart h3 { margin: 0 0 4px; font-size: 13px; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart text { font-size: 10px; fill: var(--muted); }
+  .chart .grid { stroke: var(--line); stroke-width: 1; }
+  .note { border-radius: 12px; padding: 9px 12px; margin-top: 10px; font-size: 14px; background: var(--soft); }
+  .note.good { background: var(--ok-bg); } .note.warn { background: var(--warn-bg); } .note.bad { background: var(--bad-bg); }
+  .events { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 18px; margin: 16px 0; border-top: 5px solid var(--c2); }
+  .events h2 { margin: 0 0 8px; font-size: 18px; }
+  .event { display: grid; grid-template-columns: 64px 14px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; align-items: baseline; }
+  .event .dot { margin-top: 5px; } .event .dot.good { background: var(--ok); } .event .dot.warn { background: var(--warn); } .event .dot.bad { background: var(--bad); } .event .dot.info { background: var(--c1); }
+  .event code { font-size: 12px; color: var(--muted); word-break: break-all; }
+  .empty { text-align: center; padding: 26px 12px; color: var(--muted); background: var(--card); border-radius: 18px; box-shadow: var(--shadow); margin: 16px 0; }
+  .empty b { display: block; color: var(--ink); font-size: 16px; }
+  #status { color: var(--bad); font-weight: 600; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="hero"><div class="hero-in">
+  <div><h1>modelgate dashboard</h1><p>What your models are doing right now, and how well.</p></div>
+  <nav><a href="/console">Upload and test a model</a><a href="/docs">API docs</a><button type="button" id="theme">Dark mode</button></nav>
+</div></div>
+<main>
+<div class="bar-top">
+  <span class="live"><span class="dot" id="pulse"></span><span id="pulse-text">Not connected</span></span>
+  <form class="login" id="login"><input id="key" type="password" autocomplete="off" placeholder="API key with read access"><button class="primary" type="submit">Connect</button></form>
+  <span class="seg" id="range" hidden><button type="button" data-hours="1" class="on">1 hour</button><button type="button" data-hours="6">6 hours</button><button type="button" data-hours="24">24 hours</button></span>
+  <button type="button" id="forget" hidden>Disconnect</button>
+</div>
+<div id="status"></div>
+<div id="models"></div>
+<div class="events" id="events-box" hidden><h2>What happened</h2><div id="events"></div></div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = (v, d = 1) => v == null ? "n/a" : Number(v).toFixed(d);
+const pct = (v, d = 1) => v == null ? "n/a" : (100 * v).toFixed(d) + "%";
+// The key stays in this tab's session storage and is sent only to this server. The console uses the same one.
+const store = { get: () => { try { return sessionStorage.getItem("modelgate-key") || ""; } catch { return ""; } },
+                set: v => { try { v ? sessionStorage.setItem("modelgate-key", v) : sessionStorage.removeItem("modelgate-key"); } catch {} } };
+const COLORS = ["#4f6bff", "#ff7a33", "#0fae9c", "#a04df5", "#e0425b", "#c97c00"];
+const STAGES = { production: "live", canary: "canary", shadow: "shadow", ab: "A/B test" };
+const state = { hours: 1, history: {}, historyAt: 0 };
+const headers = () => (store.get() ? { "X-API-Key": store.get() } : {});
+
+function chart(title, series, format, max) {
+  // series: [{ label, color, values }], drawn as lines over a shared time axis
+  const W = 300, H = 120, L = 34, R = 6, T = 8, B = 16;
+  const all = series.flatMap(s => s.values).filter(v => v != null);
+  if (!all.length) return `<div class="chart"><h3>${esc(title)}</h3><div class="muted small">No data in this period yet.</div></div>`;
+  const top = max ?? (Math.max(...all) * 1.15 || 1);
+  const n = Math.max(...series.map(s => s.values.length));
+  const x = i => L + (W - L - R) * (n > 1 ? i / (n - 1) : 0.5);
+  const y = v => T + (H - T - B) * (1 - Math.min(v, top) / top);
+  const grid = [0, 0.5, 1].map(f => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(top * f)}" y2="${y(top * f)}"/><text x="${L - 4}" y="${y(top * f) + 3}" text-anchor="end">${esc(format(top * f))}</text>`).join("");
+  const lines = series.map(s => {
+    const segments = []; let current = [];
+    s.values.forEach((v, i) => { if (v == null) { if (current.length) segments.push(current); current = []; } else current.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
+    if (current.length) segments.push(current);
+    return segments.map(p => p.length === 1
+      ? `<circle cx="${p[0].split(",")[0]}" cy="${p[0].split(",")[1]}" r="2.5" fill="${s.color}"/>`
+      : `<polyline points="${p.join(" ")}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`).join("");
+  }).join("");
+  const span = state.hours === 1 ? "1 hour ago" : `${state.hours} hours ago`;
+  return `<div class="chart"><h3>${esc(title)}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${grid}${lines}
+    <text x="${L}" y="${H - 3}">${span}</text><text x="${W - R}" y="${H - 3}" text-anchor="end">now</text></svg></div>`;
+}
+
+function renderModel(m) {
+  const versions = Object.entries(m.versions);
+  const color = {}; versions.forEach(([ver], i) => { color[ver] = COLORS[i % COLORS.length]; });
+  const live = versions.find(([, v]) => v.stage === "production");
+  const main = live ? live[1] : null;
+  const perf = main && main.performance || {};
+  const tiles = main ? `
+    <div class="tile"><b>${esc(main.traffic.n)}</b><span>recent requests (live version)</span></div>
+    <div class="tile ${main.traffic.error_rate > 0.02 ? "bad" : "good"}"><b>${pct(main.traffic.error_rate, 2)}</b><span>errors</span></div>
+    <div class="tile"><b>${num(main.traffic.p95_ms)} ms</b><span>p95 response time</span></div>
+    ${main.hallucination
+      ? `<div class="tile ${main.hallucination.flagged_rate > 0.2 ? "bad" : "good"}"><b>${pct(main.hallucination.flagged_rate)}</b><span>answers flagged, of ${esc(main.hallucination.checked)}</span></div>`
+      : `<div class="tile ${perf.status === "alert" ? "bad" : perf.live == null ? "" : "good"}"><b>${perf.live == null ? "n/a" : perf.metric === "accuracy" ? pct(perf.live) : num(perf.live, 3)}</b><span>${perf.live == null ? `live accuracy needs feedback (${esc(perf.labelled || 0)} so far)` : `live ${esc(perf.metric)}, baseline ${perf.metric === "accuracy" ? pct(perf.baseline) : num(perf.baseline, 3)}`}</span></div>`}` : "";
+  const rows = versions.map(([ver, v]) => {
+    const share = Math.round(100 * (v.stage === "production" ? 1 - (m.canary ? m.canary.weight : 0) - (m.experiment ? m.experiment.b_share : 0) : v.traffic_weight));
+    const p = v.performance || {}, d = v.drift || {};
+    const facts = [];
+    if (v.stage === "shadow") facts.push(`mirrors ${share}% of live requests`);
+    if (p.live != null) facts.push(`live ${esc(p.metric)} ${p.metric === "accuracy" ? pct(p.live) : num(p.live, 3)}`);
+    if (d.status && d.status !== "n/a") facts.push(`inputs: <span class="pill ${esc(d.status)}">${d.status === "ok" ? "steady" : d.status === "alert" ? "drifting" : esc(d.status.replace("_", " "))}</span>${(d.drifted_features || []).length ? " " + esc(d.drifted_features.join(", ")) : ""}`);
+    if (v.hallucination && v.hallucination.checked) facts.push(`groundedness ${num(v.hallucination.mean_groundedness, 2)}`);
+    return `<div class="ver"><span class="name"><span class="swatch" data-color="${color[ver]}"></span>v${esc(ver)} <span class="pill ${esc(v.stage)}">${esc(STAGES[v.stage] || v.stage)}</span></span>
+      ${v.stage === "shadow" ? "<span></span>" : `<span><progress max="100" value="${share}"></progress></span>`}
+      <span class="facts">${v.stage === "shadow" ? "" : share + "% of traffic · "}${esc(v.traffic.n)} requests · p95 ${num(v.traffic.p95_ms)} ms${facts.length ? " · " + facts.join(" · ") : ""}</span></div>`;
+  }).join("") || `<div class="muted">No live version. Make one live in the console.</div>`;
+
+  const notes = [];
+  if (m.canary) { const a = m.canary.decision; notes.push(`<div class="note ${a.action === "rollback" ? "bad" : "warn"}"><b>Canary v${esc(m.canary.version)}</b> at ${Math.round(100 * m.canary.weight)}%: ${esc(a.action)} (${esc(a.reasons.join("; "))})</div>`); }
+  if (m.shadow) { const s = m.shadow.assessment; notes.push(`<div class="note ${s.verdict === "ready_for_canary" ? "good" : s.verdict === "not_ready" ? "bad" : ""}"><b>Shadow v${esc(m.shadow.version)}</b> agrees with the live version on ${pct(m.shadow.agreement_rate)} of requests. ${esc(s.verdict.replaceAll("_", " "))}: ${esc(s.reasons.join("; "))}</div>`); }
+  if (m.experiment) {
+    const r = m.experiment.result, fmt = v => v == null ? "n/a" : (m.experiment.metric === "absolute error" ? num(v, 3) : pct(v));
+    const tone = r.verdict === "b_wins" ? "good" : r.verdict === "a_wins" ? "bad" : "";
+    notes.push(`<div class="note ${tone}"><b>A/B test</b> on ${esc(m.experiment.metric)}: A (v${esc(m.experiment.a)}) ${fmt(r.a.mean)} from ${esc(r.a.outcomes)} outcomes, B (v${esc(m.experiment.b)}) ${fmt(r.b.mean)} from ${esc(r.b.outcomes)}. ${esc(r.summary)}${r.p_value == null ? "" : ` (p = ${num(r.p_value, 4)})`}</div>`);
+  }
+
+  const h = state.history[m.model];
+  let charts = "";
+  if (h && Object.keys(h.versions).length) {
+    const per = key => Object.entries(h.versions).map(([ver, s]) => ({ label: "v" + ver, color: color[ver] || COLORS[5], values: s[key] }));
+    const hasAccuracy = per("accuracy").some(s => s.values.some(v => v != null));
+    charts = `<div class="charts">${chart("Requests", per("requests"), v => Math.round(v))}${
+      hasAccuracy ? chart("Live accuracy", per("accuracy"), v => Math.round(100 * v) + "%", 1) : ""}${
+      chart("p95 response time (ms)", per("p95_ms"), v => v < 10 ? v.toFixed(1) : Math.round(v))}</div>`;
+  }
+  return `<div class="model"><h2>${esc(m.model)}</h2><div class="tiles">${tiles}</div><div class="versions">${rows}</div>${notes.join("")}${charts}</div>`;
+}
+
+const EVENT_TONE = [[/rolled_back|alert|blocked|revoked/, "bad"], [/recovered|promoted_production|registered|key_created/, "good"], [/canary|shadow|ab|retrain|advanced/, "warn"]];
+const EVENT_TEXT = {
+  registered: "new version registered", promoted_production: "made live", promoted_canary: "started as canary", promoted_shadow: "started as shadow",
+  promoted_ab: "A/B test started", promoted_staging: "stopped", canary_advanced: "canary got more traffic", canary_rolled_back: "canary rolled back",
+  production_rolled_back: "live version rolled back", gate_blocked: "blocked by the quality check", performance_alert: "live accuracy dropped",
+  performance_recovered: "live accuracy recovered", drift_alert: "inputs are drifting", drift_recovered: "inputs are steady again",
+  hallucination_alert: "too many flagged answers", hallucination_recovered: "flagged answers back to normal", retrain_requested: "retraining requested",
+  key_created: "API key created", key_revoked: "API key revoked",
+};
+
+async function loadHistory(models) {
+  const now = Date.now();
+  if (now - state.historyAt < 15000) return;
+  state.historyAt = now;
+  await Promise.all(models.map(async m => {
+    try {
+      const r = await fetch(`/v1/models/${encodeURIComponent(m.model)}/history?hours=${state.hours}&buckets=30`, { headers: headers() });
+      if (r.ok) state.history[m.model] = await r.json();
+    } catch {}
+  }));
+}
+
+async function refresh() {
+  const key = store.get();
+  const response = await fetch("/v1/overview", { headers: headers() });
+  const connected = response.ok;
+  $("login").hidden = connected; $("forget").hidden = !connected; $("range").hidden = !connected;
+  $("pulse").classList.toggle("on", connected);
+  $("pulse-text").textContent = connected ? "Live, refreshing every 5 seconds" : "Not connected";
+  if (response.status === 401 || response.status === 403) {
+    $("status").textContent = key ? "That key was not accepted, or it has no read access." : "";
+    $("models").innerHTML = `<div class="empty"><b>Connect to see your models</b>Paste an API key above. A viewer key is enough.</div>`;
+    $("events-box").hidden = true;
+    return;
+  }
+  $("status").textContent = connected ? "" : `The server answered ${response.status}.`;
+  if (!connected) return;
+  const data = await response.json();
+  const shown = data.models.filter(m => Object.keys(m.versions).length);
+  await loadHistory(shown);
+  $("models").innerHTML = shown.map(renderModel).join("") || `<div class="empty"><b>Nothing is live yet</b>Upload a model and make it live in the <a href="/console">console</a>, then come back.</div>`;
+  for (const swatch of document.querySelectorAll(".swatch[data-color]")) swatch.style.background = swatch.dataset.color;
+  $("events-box").hidden = !data.events.length;
+  $("events").innerHTML = data.events.map(e => {
+    const tone = (EVENT_TONE.find(([pattern]) => pattern.test(e.type)) || [0, "info"])[1];
+    const what = EVENT_TEXT[e.type] || e.type.replaceAll("_", " ");
+    const who = e.model === "_system" ? "" : `<b>${esc(e.model)}${e.version == null ? "" : " v" + esc(e.version)}</b>: `;
+    const detail = e.detail && Object.keys(e.detail).length ? ` <code>${esc(JSON.stringify(e.detail))}</code>` : "";
+    return `<div class="event"><span class="muted small">${esc(e.time.slice(11, 19))}</span><span class="dot ${tone}"></span><span>${who}${esc(what)} <span class="muted small">by ${esc(e.actor)}</span>${detail}</span></div>`;
+  }).join("");
+}
+
+$("login").addEventListener("submit", event => { event.preventDefault(); store.set($("key").value.trim()); $("key").value = ""; tick(); });
+$("forget").addEventListener("click", () => { store.set(""); state.history = {}; tick(); });
+$("range").addEventListener("click", event => {
+  const button = event.target.closest("button[data-hours]");
+  if (!button) return;
+  state.hours = Number(button.dataset.hours); state.historyAt = 0;
+  for (const b of $("range").querySelectorAll("button")) b.classList.toggle("on", b === button);
+  tick();
+});
+const tick = () => refresh().catch(error => { $("status").textContent = String(error); });
+tick();
+setInterval(tick, 5000);
+// ---------------------------------------------------------------- theme
+(() => {
+  const root = document.documentElement, button = document.getElementById("theme");
+  const saved = () => { try { return localStorage.getItem("modelgate-theme"); } catch { return null; } };
+  const dark = () => (saved() ? saved() === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  const apply = () => { if (saved()) root.dataset.theme = saved(); button.textContent = dark() ? "Light mode" : "Dark mode"; };
+  button.addEventListener("click", () => { try { localStorage.setItem("modelgate-theme", dark() ? "light" : "dark"); } catch {} apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>

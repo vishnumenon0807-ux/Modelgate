@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>modelgate console</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f4ff; --card: #ffffff; --ink: #1d1b2f; --muted: #6f6c85; --line: #e4e1f5; --soft: #f1effc;
+    --c1: #4f6bff; --c2: #a04df5; --c3: #0fae9c; --c4: #ff7a33;
+    --ok: #16a765; --ok-bg: #e3f8ee; --warn: #c97c00; --warn-bg: #fff3d6; --bad: #e0425b; --bad-bg: #ffe6ea;
+    --shadow: 0 6px 24px rgba(79, 70, 160, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) {
+      --bg: #12111a; --card: #1c1a29; --ink: #f1eeff; --muted: #a29fba; --line: #312e45; --soft: #262338;
+      --ok-bg: #133a2a; --warn-bg: #40300d; --bad-bg: #45191f; --shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    }
+  }
+  :root[data-theme=dark] {
+      --bg: #12111a; --card: #1c1a29; --ink: #f1eeff; --muted: #a29fba; --line: #312e45; --soft: #262338;
+      --ok-bg: #133a2a; --warn-bg: #40300d; --bad-bg: #45191f; --shadow: 0 6px 24px rgba(0, 0, 0, .35);
+    color-scheme: dark;
+  }
+  :root[data-theme=light] { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 880px; margin: 0 auto; padding: 0 16px 48px; }
+  a { color: var(--c1); }
+  code { background: var(--soft); padding: 1px 6px; border-radius: 6px; font-size: 13px; }
+  .muted { color: var(--muted); } .small { font-size: 13px; }
+  [hidden] { display: none !important; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* hero */
+  .hero { background: linear-gradient(120deg, #4f6bff 0%, #a04df5 52%, #ff6fa8 100%); color: #fff; padding: 28px 16px 64px; }
+  .hero-in { max-width: 880px; margin: 0 auto; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start; }
+  .hero h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -.3px; }
+  .hero p { margin: 0; opacity: .92; max-width: 520px; }
+  .hero nav a { color: #fff; background: rgba(255, 255, 255, .18); padding: 6px 14px; border-radius: 999px; text-decoration: none; font-size: 13px; font-weight: 600; margin-left: 6px; display: inline-block; }
+  .hero nav button { color: #fff; background: rgba(255, 255, 255, .18); border: 0; padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; margin-left: 6px; box-shadow: none; cursor: pointer; }
+  .hero nav a:hover { background: rgba(255, 255, 255, .3); }
+
+  /* progress tracker */
+  .track { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: -38px 0 18px; }
+  .track a { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 10px 12px; text-decoration: none; color: var(--ink); display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; border: 2px solid transparent; }
+  .track .num { flex: none; width: 26px; height: 26px; line-height: 26px; border-radius: 50%; text-align: center; color: #fff; font-size: 13px; }
+  .track a.done { border-color: var(--ok); } .track a.done .num { background: var(--ok) !important; }
+  .t1 .num { background: var(--c1); } .t2 .num { background: var(--c2); } .t3 .num { background: var(--c3); } .t4 .num { background: var(--c4); }
+  @media (max-width: 560px) { .track span.word { display: none; } .track a { justify-content: center; } .hero h1 { font-size: 24px; } }
+
+  /* step cards */
+  section { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 20px; margin: 16px 0; border-top: 5px solid var(--accent); scroll-margin-top: 12px; transition: opacity .2s; }
+  #s-connect { --accent: var(--c1); } #s-upload { --accent: var(--c2); } #s-models { --accent: var(--c3); } #s-test { --accent: var(--c4); }
+  section.locked { opacity: .5; pointer-events: none; }
+  section.locked::after { content: "Connect with a key in step 1 to unlock this."; display: block; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  h2 { font-size: 19px; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+  h2 .step { flex: none; width: 32px; height: 32px; line-height: 32px; text-align: center; border-radius: 10px; background: var(--accent); color: #fff; font-size: 15px; }
+  h3 { font-size: 15px; margin: 18px 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  /* forms */
+  label.field { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 5px; }
+  label.field .muted { font-weight: 400; }
+  input[type=text], input[type=password], input[type=number], select { font: inherit; width: 100%; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; transition: border-color .15s, box-shadow .15s; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 14px; }
+  .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .inline input[type=text], .inline input[type=password] { flex: 1; min-width: 160px; }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 12px; cursor: pointer; }
+  .check input { width: 17px; height: 17px; accent-color: var(--accent); }
+
+  /* drop zones */
+  .drops { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 14px; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 14px; padding: 14px; text-align: center; cursor: pointer; background: var(--soft); transition: border-color .15s, background .15s, transform .1s; }
+  .drop:hover, .drop.over, .drop:focus-within { border-color: var(--accent); }
+  .drop.over { transform: scale(1.02); }
+  .drop b { display: block; font-size: 14px; } .drop .hint { display: block; font-size: 12px; color: var(--muted); word-break: break-all; }
+  .drop .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-bottom: 6px; background: var(--accent); color: #fff; }
+  .drop .tag.opt { background: var(--line); color: var(--muted); }
+  .drop.has { border-style: solid; border-color: var(--ok); background: var(--ok-bg); }
+  .drop.has .hint { color: var(--ink); font-weight: 600; }
+
+  /* buttons */
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); color: inherit; cursor: pointer; transition: transform .08s, box-shadow .15s, background .15s; }
+  button:hover { box-shadow: 0 3px 10px rgba(79, 70, 160, .18); } button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button.mini { padding: 4px 12px; font-size: 13px; margin: 2px 4px 2px 0; border-radius: 999px; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  /* messages */
+  .msg { margin-top: 12px; font-size: 14px; white-space: pre-wrap; border-radius: 10px; }
+  .msg:not(:empty) { padding: 10px 14px; background: var(--soft); }
+  .msg.err { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+  .msg.good { background: var(--ok-bg); color: var(--ok); font-weight: 600; }
+  .msg.busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .msg.busy::before { animation: none; } * { transition: none !important; } }
+
+  /* tables and pills */
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  tr.has-acts td { border-bottom: 0; padding-bottom: 2px; } tr.acts td { padding-top: 0; }
+  .pill { white-space: nowrap; }
+  .pill { display: inline-block; padding: 2px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--muted); }
+  .pill.production, .pill.pass, .pill.right { background: var(--ok-bg); color: var(--ok); }
+  .pill.canary, .pill.shadow { background: var(--warn-bg); color: var(--warn); }
+  .pill.fail, .pill.wrong { background: var(--bad-bg); color: var(--bad); }
+
+  /* results */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 12px 0; }
+  .card { background: var(--soft); border-radius: 14px; padding: 12px 14px; border-left: 5px solid var(--tone, var(--accent)); }
+  .card b { display: block; font-size: 22px; letter-spacing: -.3px; } .card span { font-size: 12px; color: var(--muted); }
+  .card.good { --tone: var(--ok); } .card.warn { --tone: var(--warn); } .card.bad { --tone: var(--bad); }
+  .result { border-radius: 16px; padding: 16px; margin-top: 14px; background: var(--soft); }
+  .verdict { border-radius: 14px; padding: 12px 14px; margin: 12px 0; font-weight: 600; }
+  .verdict.good { background: var(--ok-bg); color: var(--ok); } .verdict.warn { background: var(--warn-bg); color: var(--warn); } .verdict.bad { background: var(--bad-bg); color: var(--bad); }
+  .verdict small { display: block; font-weight: 400; color: var(--ink); margin-top: 2px; }
+  .answer { text-align: center; padding: 22px 16px; border-radius: 16px; margin-top: 14px; color: #fff; background: linear-gradient(120deg, #ff7a33, #ff5c8a); }
+  .answer .cap { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; opacity: .9; }
+  .answer .big { display: block; font-size: 44px; font-weight: 800; line-height: 1.15; word-break: break-word; }
+  .answer progress { width: min(260px, 80%); height: 10px; margin-top: 8px; accent-color: #fff; }
+  .answer .meta { font-size: 13px; opacity: .92; }
+  .feedback { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin-top: 10px; }
+  .tabs { display: inline-flex; gap: 4px; margin: 14px 0 0; background: var(--soft); padding: 4px; border-radius: 12px; }
+  .tabs button { border: 0; background: transparent; padding: 7px 14px; border-radius: 9px; box-shadow: none; }
+  .tabs button.on { background: var(--accent); color: #fff; }
+  .empty { text-align: center; padding: 22px 12px; color: var(--muted); background: var(--soft); border-radius: 14px; margin-top: 12px; }
+  .empty b { display: block; color: var(--ink); font-size: 15px; }
+  details { margin-top: 12px; } summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600; }
+  ul.plain { margin: 6px 0 0; padding-left: 20px; font-weight: 400; color: var(--ink); }
+  .sample { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--soft); border-radius: 14px; padding: 12px 14px; margin-top: 12px; }
+  .sample div { flex: 1; min-width: 200px; }
+  .why { background: var(--soft); border-radius: 14px; padding: 12px 14px; margin-top: 10px; }
+  .why .line { display: grid; grid-template-columns: minmax(110px, 1.2fr) 2fr auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+  .why .track2 { height: 12px; border-radius: 6px; background: var(--line); position: relative; overflow: hidden; }
+  .why .track2 i { position: absolute; top: 0; bottom: 0; width: 0; border-radius: 6px; transition: width .4s; }
+  .why .track2 i.up { left: 50%; background: var(--ok); } .why .track2 i.down { right: 50%; background: var(--bad); }
+  .why .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  .why .amount { font-weight: 700; white-space: nowrap; } .why .amount.up { color: var(--ok); } .why .amount.down { color: var(--bad); }
+  .pill.ab { background: var(--warn-bg); color: var(--warn); }
+  .abline { border-radius: 12px; padding: 9px 12px; margin: 8px 0; font-size: 14px; background: var(--soft); }
+  .abline.good { background: var(--ok-bg); } .abline.bad { background: var(--bad-bg); }
+  .guest { background: var(--warn-bg); border-radius: 14px; padding: 12px 14px; margin-top: 12px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .guest div { flex: 1; min-width: 200px; }
+  .note-line { font-size: 13px; color: var(--muted); }
+  .note-edit { display: flex; gap: 6px; margin-top: 4px; } .note-edit input { padding: 5px 10px; font-size: 13px; }
+  pre { background: #1d1b2f; color: #f1eeff; border-radius: 12px; padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; margin: 6px 0; white-space: pre; }
+  .snippet { margin-top: 10px; } .snippet .bar { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
+  @media print {
+    .hero, .track, section:not(#s-upload), #s-upload > *:not(#report), .no-print { display: none !important; }
+    body { background: #fff; } section { box-shadow: none; border: 0; padding: 0; } .result { background: #fff; }
+  }
+  .legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; font-size: 13px; }
+  .legend div { background: var(--soft); border-radius: 12px; padding: 8px 12px; } .legend b { display: block; }
+</style>
+</head>
+<body>
+<div class="hero"><div class="hero-in">
+  <div><h1>modelgate console</h1><p>Bring your machine learning model. Check how good it is, put it live and try it out, all from this page.</p></div>
+  <nav><a href="/">Live dashboard</a><a href="/docs">API docs</a><button type="button" id="theme">Dark mode</button></nav>
+</div></div>
+<main>
+<div class="track" id="track">
+  <a href="#s-connect" class="t1" id="tr-1"><span class="num">1</span><span class="word">Connect</span></a>
+  <a href="#s-upload" class="t2" id="tr-2"><span class="num">2</span><span class="word">Upload</span></a>
+  <a href="#s-models" class="t3" id="tr-3"><span class="num">3</span><span class="word">Go live</span></a>
+  <a href="#s-test" class="t4" id="tr-4"><span class="num">4</span><span class="word">Test</span></a>
+</div>
+
+<section id="s-connect">
+  <h2><span class="step">1</span>Connect</h2>
+  <div class="muted small">Paste your API key to get started. A <b>deployer</b> or <b>admin</b> key can do everything here. The key stays in this browser tab and is only sent to this server.</div>
+  <form id="connect-form">
+    <label class="field" for="key">API key</label>
+    <div class="inline"><input id="key" type="password" autocomplete="off" placeholder="mg_..."><button class="primary" type="submit">Connect</button><button type="button" id="disconnect" hidden>Disconnect</button></div>
+  </form>
+  <div id="connect-msg" class="msg"></div>
+  <div class="guest" id="guest-box" hidden><div><b>No key? Try it as a guest.</b><div class="muted small" id="guest-text"></div></div><button type="button" id="guest-btn">Get a guest key</button></div>
+</section>
+
+<section id="s-upload" class="locked">
+  <h2><span class="step">2</span>Upload your model</h2>
+  <div class="muted small">Save a scikit-learn model with skops (<code>.skops</code>), or export any model to ONNX (<code>.onnx</code>). Add your data files and you get a report card for the model.</div>
+  <div class="sample"><div><b>No model handy?</b><div class="muted small">Load a small sample model that tells iris flower species apart from four measurements, and try every step with it.</div></div><button type="button" id="u-sample">Load the sample model</button></div>
+  <form id="upload-form">
+    <div class="drops">
+      <label class="drop" for="u-file"><span class="tag">needed</span><b>Model file</b><span class="hint" id="u-file-name">.skops or .onnx. Click or drop it here.</span><input class="vh" id="u-file" type="file" accept=".skops,.onnx"></label>
+      <label class="drop" for="u-train"><span class="tag opt">optional</span><b>Training data</b><span class="hint" id="u-train-name">The CSV you trained on.</span><input class="vh" id="u-train" type="file" accept=".csv,text/csv"></label>
+      <label class="drop" for="u-eval"><span class="tag opt">for the report</span><b>Test data</b><span class="hint" id="u-eval-name">A CSV the model has not seen.</span><input class="vh" id="u-eval" type="file" accept=".csv,text/csv"></label>
+    </div>
+    <div class="row">
+      <div><label class="field" for="u-name">Give it a name <span class="muted">lowercase, digits, - and _</span></label><input id="u-name" type="text" placeholder="house-prices"></div>
+      <div><label class="field" for="u-target">Answer column <span class="muted">what the model predicts</span></label><input id="u-target" type="text" value="target"></div>
+    </div>
+    <label class="field" for="u-features">Input columns <span class="muted">in the order the model expects. Filled in from your CSV.</span></label>
+    <input id="u-features" type="text" placeholder="age, income, rooms">
+    <label class="field" for="u-note">Note <span class="muted">optional, for example what it was trained on</span></label>
+    <input id="u-note" type="text" maxlength="500" placeholder="trained on October data">
+    <details>
+      <summary>More options</summary>
+      <div class="row">
+        <div><label class="field" for="u-task">Model type</label><select id="u-task"><option value="">Detect automatically</option><option value="classification">Classification (picks a category)</option><option value="regression">Regression (predicts a number)</option></select></div>
+        <div><label class="field" for="u-sensitive">Fairness column <span class="muted">a group column in the test CSV</span></label><input id="u-sensitive" type="text" placeholder="gender"></div>
+        <div><label class="field" for="u-classes">Class names <span class="muted">ONNX models with raw scores</span></label><input id="u-classes" type="text" placeholder="low, medium, high"></div>
+      </div>
+    </details>
+    <div class="actions"><button class="primary" type="submit" id="u-submit">Upload and check my model</button><span class="muted small">The check retrains the model a few times, so give it up to a minute.</span></div>
+  </form>
+  <div id="upload-msg" class="msg"></div>
+  <div id="report"></div>
+</section>
+
+<section id="s-models" class="locked">
+  <h2><span class="step">3</span>Your models</h2>
+  <div class="legend">
+    <div><b>Make live</b>Sends everyone to this version.</div>
+    <div><b>Canary 10%</b>Tries it on a tenth of traffic. It is promoted or pulled back automatically.</div>
+    <div><b>Shadow</b>Watches real traffic and answers nobody. The safest first step.</div>
+    <div><b>A/B test</b>Splits users 50/50 with the live version and tells you which one does better.</div>
+  </div>
+  <div id="models" class="scroll"></div>
+  <div class="actions"><button type="button" id="refresh">Refresh</button><label class="check"><input type="checkbox" id="force"> Skip the quality check (not recommended)</label></div>
+  <div id="models-msg" class="msg"></div>
+</section>
+
+<section id="s-test" class="locked">
+  <h2><span class="step">4</span>Try it out</h2>
+  <label class="field" for="t-model">Which model?</label>
+  <select id="t-model"></select>
+  <div class="tabs"><button type="button" id="tab-one" class="on">One prediction</button><button type="button" id="tab-csv">A whole CSV file</button></div>
+
+  <div id="pane-one">
+    <form id="predict-form">
+      <div id="t-inputs" class="row"></div>
+      <div class="actions"><button class="primary" type="submit">Predict</button><button type="button" id="t-sample" hidden>Fill with a row from my CSV</button></div>
+    </form>
+    <div id="predict-msg" class="msg"></div>
+    <div id="prediction"></div>
+  </div>
+
+  <div id="pane-csv" hidden>
+    <div class="muted small">Every row goes through the model. If the file has the answer column, you also see how many it got right.</div>
+    <div class="drops">
+      <label class="drop" for="c-file"><span class="tag">needed</span><b>CSV file</b><span class="hint" id="c-file-name">Click or drop a CSV here.</span><input class="vh" id="c-file" type="file" accept=".csv,text/csv"></label>
+      <div><label class="field" for="c-target">Answer column <span class="muted">optional</span></label><input id="c-target" type="text" value="target">
+        <label class="check"><input type="checkbox" id="c-feedback"> Save these answers as feedback, so live accuracy appears on the dashboard</label></div>
+    </div>
+    <div class="actions"><button class="primary" type="button" id="c-run">Run the file</button><button type="button" id="c-template">Download a CSV template</button></div>
+    <div id="csv-msg" class="msg"></div>
+    <div id="csv-result"></div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = (v, d = 3) => (v == null || Number.isNaN(Number(v))) ? "n/a" : Number(v).toFixed(d);
+const pct = v => v == null ? "n/a" : (100 * v).toFixed(1) + "%";
+const store = {
+  get: () => { try { return sessionStorage.getItem("modelgate-key") || ""; } catch { return ""; } },
+  set: v => { try { v ? sessionStorage.setItem("modelgate-key", v) : sessionStorage.removeItem("modelgate-key"); } catch {} },
+};
+const state = { key: store.get(), models: {}, features: [], sampleRows: [], lastPrediction: null };
+
+function say(id, text, kind = "") { const el = $(id); el.textContent = text || ""; el.className = "msg " + kind; }
+function done(step, on = true) { $("tr-" + step).classList.toggle("done", on); }
+
+function explain(status, body) {
+  const detail = body && body.detail;
+  if (status === 401) return "That key was not accepted. Check it and connect again.";
+  if (status === 403) return "This key is not allowed to do that. " + (typeof detail === "string" ? detail : "");
+  if (status === 429) return "Too many requests for this key. Wait a moment and try again.";
+  if (status === 413) return "That file is too large for this server.";
+  if (detail && detail.failures) return "The quality check stopped this:\n- " + detail.failures.join("\n- ");
+  if (Array.isArray(detail)) return detail.map(d => `${(d.loc || []).slice(1).join(".")}: ${d.msg}`).join("\n");
+  if (typeof detail === "string") return detail;
+  return `The server answered ${status}.`;
+}
+
+async function api(path, options = {}) {
+  const headers = { "X-API-Key": state.key, ...(options.headers || {}) };
+  if (options.json !== undefined) { headers["Content-Type"] = "application/json"; options.body = JSON.stringify(options.json); }
+  let response;
+  try { response = await fetch(path, { ...options, headers }); }
+  catch { throw new Error("Could not reach the server. Is it running?"); }
+  let body = null;
+  try { body = await response.json(); } catch {}
+  if (!response.ok) { const error = new Error(explain(response.status, body)); error.status = response.status; throw error; }
+  return body;
+}
+
+function download(filename, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url; link.download = filename;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copyText(text, button) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {  // the clipboard API needs HTTPS, so fall back to the old way on plain HTTP
+    const area = document.createElement("textarea");
+    area.value = text; area.className = "vh"; document.body.appendChild(area); area.select();
+    try { document.execCommand("copy"); } finally { area.remove(); }
+  }
+  const label = button.textContent; button.textContent = "Copied"; setTimeout(() => { button.textContent = label; }, 1500);
+}
+
+// Destructive buttons need two clicks: the first arms the button, the second does it.
+function armed(button) {
+  if (button.dataset.armed) return true;
+  button.dataset.armed = "1"; button.dataset.label = button.textContent; button.textContent = "Click again to confirm";
+  setTimeout(() => { if (button.isConnected && button.dataset.armed) { delete button.dataset.armed; button.textContent = button.dataset.label; } }, 4000);
+  return false;
+}
+
+// ---------------------------------------------------------------- CSV
+
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.length > 1 || row[0] !== "") rows.push(row);
+      row = [];
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  const header = (rows.shift() || []).map(h => h.trim());
+  return { header, rows };
+}
+
+const readText = file => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.onerror = () => reject(new Error("Could not read that file."));
+  reader.readAsText(file);
+});
+
+// ---------------------------------------------------------------- drop zones
+
+for (const zone of document.querySelectorAll("label.drop")) {
+  const input = zone.querySelector("input[type=file]");
+  const hint = zone.querySelector(".hint");
+  const original = hint.textContent;
+  input.addEventListener("change", () => {
+    const file = input.files[0];
+    zone.classList.toggle("has", !!file);
+    hint.textContent = file ? file.name : original;
+  });
+  for (const type of ["dragenter", "dragover"]) zone.addEventListener(type, event => { event.preventDefault(); zone.classList.add("over"); });
+  for (const type of ["dragleave", "drop"]) zone.addEventListener(type, event => { event.preventDefault(); zone.classList.remove("over"); });
+  zone.addEventListener("drop", event => {
+    const file = event.dataTransfer && event.dataTransfer.files[0];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+// ---------------------------------------------------------------- 1. connect
+
+function setConnected(on) {
+  for (const id of ["s-upload", "s-models", "s-test"]) $(id).classList.toggle("locked", !on);
+  $("disconnect").hidden = !on;
+  if (on) $("guest-box").hidden = true;
+  done(1, on);
+  if (!on) for (const step of [2, 3, 4]) done(step, false);
+}
+
+async function connect() {
+  if (!state.key) { setConnected(false); return; }
+  say("connect-msg", "Checking your key...", "busy");
+  try {
+    await loadModels();
+    setConnected(true);
+    say("connect-msg", "You are connected. Head to step 2 to upload a model, or step 4 to try one that is already live.", "good");
+  } catch (error) {
+    setConnected(false);
+    if (error.status === 403) {
+      say("connect-msg", "Connected, but this key cannot list or upload models. You can still try a live model in step 4.", "");
+      $("s-test").classList.remove("locked"); done(1);
+    } else say("connect-msg", error.message, "err");
+  }
+}
+
+async function offerGuest() {
+  try {
+    const info = await (await fetch("/v1/guest")).json();
+    $("guest-box").hidden = !info.enabled || !!state.key;
+    $("guest-text").textContent = `You get a key for ${info.minutes} minutes and one model name of your own. Everything you upload is deleted afterwards.`;
+  } catch {}
+}
+
+function guestMode(model) {
+  state.guestModel = model;
+  try { model ? sessionStorage.setItem("modelgate-guest", model) : sessionStorage.removeItem("modelgate-guest"); } catch {}
+  $("u-name").value = model || ""; $("u-name").readOnly = !!model;
+}
+
+$("guest-btn").addEventListener("click", async () => {
+  $("guest-btn").disabled = true; say("connect-msg", "Getting you a guest key...", "busy");
+  try {
+    const response = await fetch("/v1/guest", { method: "POST" });
+    const body = await response.json();
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "No guest key is available right now.");
+    state.key = body.key; store.set(body.key); guestMode(body.model);
+    await connect();
+    say("connect-msg", `You are in as a guest for ${body.minutes} minutes. Your model name is ${body.model}. Start with "Load the sample model" in step 2, or upload your own.`, "good");
+  } catch (error) { say("connect-msg", error.message, "err"); }
+  finally { $("guest-btn").disabled = false; }
+});
+
+$("connect-form").addEventListener("submit", event => {
+  event.preventDefault();
+  state.key = $("key").value.trim() || state.key;
+  store.set(state.key); $("key").value = ""; guestMode("");
+  connect();
+});
+$("disconnect").addEventListener("click", () => { state.key = ""; store.set(""); guestMode(""); setConnected(false); say("connect-msg", "Disconnected. Your key was removed from this tab."); offerGuest(); });
+
+// ---------------------------------------------------------------- 2. upload
+
+async function fillFeaturesFrom(file) {
+  const field = $("u-features");
+  // fill it in when empty, and refresh it for a new CSV unless the user typed their own list
+  if (!file || (field.value.trim() && field.dataset.auto !== field.value)) return;
+  const { header, rows } = parseCsv((await readText(file.slice(0, 65536))).split(/\r?\n/).slice(0, 2).join("\n"));
+  const skip = new Set([$("u-target").value.trim(), $("u-sensitive").value.trim()].filter(Boolean));
+  const first = rows[0] || [];
+  // a model input has to be a number, so text columns (ids, group names) are left out
+  const numeric = (h, i) => first[i] === undefined || (first[i].trim() !== "" && !Number.isNaN(Number(first[i])));
+  field.value = header.filter((h, i) => !skip.has(h) && numeric(h, i)).join(", ");
+  field.dataset.auto = field.value;
+}
+$("u-train").addEventListener("change", event => fillFeaturesFrom(event.target.files[0]).catch(() => {}));
+$("u-eval").addEventListener("change", event => fillFeaturesFrom(event.target.files[0]).catch(() => {}));
+$("u-file").addEventListener("change", event => {
+  const file = event.target.files[0];
+  if (file && !$("u-name").value.trim() && !state.guestModel) {
+    $("u-name").value = file.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  }
+});
+
+function plainDiagnosis(text) {
+  if (!text) return ["warn", "No diagnosis", ""];
+  if (text.startsWith("balanced")) return ["good", "Looks healthy", "It does about as well on new data as on the data it learnt from."];
+  if (text.startsWith("high variance")) return ["bad", "Overfitting", "It scores much better on its training data than on new data, so it has memorised more than it has learnt."];
+  if (text.startsWith("high bias")) return ["warn", "Underfitting", "It scores low even on its own training data, so it is too simple for this problem or is missing useful inputs."];
+  return ["warn", "Check the details", text];
+}
+
+function renderReport(version) {
+  const report = version.evaluation || {};
+  const holdout = report.holdout;
+  if (!holdout) {
+    return `<div class="result"><b>${esc(version.name)} v${esc(version.version)}</b> is saved <span class="muted small">(${esc(version.artifact_format)}, ${esc(version.task)})</span>
+      <div class="verdict warn">No report card yet<small>You did not add test data, so there is nothing to grade and the quality check will stop it from going live. Upload again with a test CSV, or tick "Skip the quality check" in step 3.</small></div></div>`;
+  }
+  const failures = report.gate_failures || [];
+  const primary = holdout.primary.metric;
+  const tone = k => k !== primary ? "" : (failures.some(f => f.includes(k)) ? "bad" : "good");
+  const names = { accuracy: "accuracy on test data", f1_macro: "F1 score on test data", r2: "R2 on test data", mae: "average error", rmse: "RMSE" };
+  const metrics = Object.entries(holdout.metrics).map(([k, v]) => `<div class="card ${tone(k)}"><b>${k === "accuracy" ? pct(v) : fmt(v)}</b><span>${esc(names[k] || k)}</span></div>`).join("");
+  const gapTone = failures.some(f => f.includes("gap")) ? "bad" : "good";
+  const gap = holdout.generalisation_gap == null ? "" : `<div class="card ${gapTone}"><b>${fmt(holdout.generalisation_gap)}</b><span>training score minus test score</span></div>`;
+  const bv = report.bias_variance ? `<div class="card"><b>${fmt(report.bias_variance.bias)}</b><span>bias (how wrong on average)</span></div><div class="card"><b>${fmt(report.bias_variance.variance)}</b><span>variance (how unstable)</span></div>` : "";
+  const [kind, title, text] = plainDiagnosis(report.diagnosis);
+  const fair = report.fairness;
+  const fairness = !fair ? "" : `<h3>Is it fair across "${esc(fair.sensitive_feature)}"?</h3><div class="scroll"><table><thead><tr><th>Group</th><th>Rows</th><th>Accuracy</th><th>Positive rate</th><th>True positive rate</th></tr></thead><tbody>${
+    Object.entries(fair.groups).map(([g, v]) => `<tr><td>${esc(g)}</td><td>${esc(v.n)}</td><td>${pct(v.accuracy)}</td><td>${pct(v.selection_rate)}</td><td>${pct(v.true_positive_rate)}</td></tr>`).join("")
+  }</tbody></table></div>`;
+  const note = report.bias_variance_note ? `<div class="muted small">Bias and variance: ${esc(report.bias_variance_note)}.</div>` : "";
+  const verdict = failures.length
+    ? `<div class="verdict bad"><span class="pill fail">did not pass the quality check</span><ul class="plain">${failures.map(f => `<li>${esc(f)}</li>`).join("")}</ul></div>`
+    : `<div class="verdict good"><span class="pill pass">passed the quality check</span><small>It is ready. Go to step 3 and choose how to release v${esc(version.version)}.</small></div>`;
+  return `<div class="result"><b>Report card for ${esc(version.name)} v${esc(version.version)}</b> <span class="muted small">${esc(version.artifact_format)}, ${esc(version.task)}, ${esc(holdout.n_eval)} test rows</span>
+    <div class="cards">${metrics}${gap}${bv}</div>
+    <div class="verdict ${kind}">${esc(title)}<small>${esc(text)}</small></div>${note}${fairness}${verdict}
+    <details><summary>Technical detail</summary><div class="small muted">${esc(report.diagnosis || "")}</div></details>
+    <div class="actions no-print"><button type="button" data-report="json">Download report (JSON)</button><button type="button" data-report="print">Print or save as PDF</button></div></div>`;
+}
+
+$("report").addEventListener("click", event => {
+  const button = event.target.closest("button[data-report]");
+  if (!button || !state.shownReport) return;
+  const v = state.shownReport;
+  if (button.dataset.report === "print") { window.print(); return; }
+  const file = { model: v.name, version: v.version, format: v.artifact_format, task: v.task, note: v.note, created_at: v.created_at,
+                 created_by: v.created_by, sha256: v.sha256, feature_names: v.feature_names, evaluation: v.evaluation };
+  download(`${v.name}-v${v.version}-report.json`, JSON.stringify(file, null, 2), "application/json");
+});
+
+function showReport(version) {
+  state.shownReport = version;
+  $("report").innerHTML = renderReport(version);
+}
+
+$("upload-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("u-name").value.trim();
+  const list = id => $(id).value.split(",").map(s => s.trim()).filter(Boolean);
+  if (!$("u-file").files[0]) { say("upload-msg", "Pick your model file first (the first box above).", "err"); return; }
+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(name)) { say("upload-msg", "Give the model a name using lowercase letters, digits, - and _. For example: house-prices", "err"); return; }
+  if (!list("u-features").length) { say("upload-msg", "List the input columns the model expects, or add a CSV and they are filled in for you.", "err"); return; }
+  const metadata = { feature_names: list("u-features"), target: $("u-target").value.trim() || "target" };
+  if ($("u-task").value) metadata.task = $("u-task").value;
+  if ($("u-sensitive").value.trim()) metadata.sensitive_feature = $("u-sensitive").value.trim();
+  if (list("u-classes").length) metadata.classes = list("u-classes");
+  if ($("u-note").value.trim()) metadata.description = $("u-note").value.trim();
+  const form = new FormData();
+  form.append("artifact", $("u-file").files[0]);
+  form.append("metadata", JSON.stringify(metadata));
+  if ($("u-train").files[0]) form.append("train_data", $("u-train").files[0]);
+  if ($("u-eval").files[0]) form.append("eval_data", $("u-eval").files[0]);
+  $("u-submit").disabled = true; $("report").innerHTML = "";
+  say("upload-msg", "Uploading and checking your model. This can take a minute...", "busy");
+  try {
+    const version = await api(`/v1/models/${name}/versions`, { method: "POST", body: form });
+    say("upload-msg", `Uploaded as ${name} v${version.version}.`, "good");
+    showReport(version);
+    done(2);
+    if ($("u-eval").files[0]) await rememberSamples($("u-eval").files[0], metadata.feature_names);
+    await loadModels();
+  } catch (error) { say("upload-msg", error.message, "err"); }
+  finally { $("u-submit").disabled = false; }
+});
+
+$("u-sample").addEventListener("click", async () => {
+  const typed = $("u-name").value.trim();
+  const name = state.guestModel || (/^[a-z0-9][a-z0-9_-]{0,62}$/.test(typed) ? typed : "sample-flowers");
+  $("u-sample").disabled = true; $("report").innerHTML = "";
+  say("upload-msg", "Training and checking the sample model...", "busy");
+  try {
+    const version = await api(`/v1/models/${name}/sample`, { method: "POST" });
+    say("upload-msg", `The sample is saved as ${name} v${version.version}. Make it live in step 3, then try it in step 4.`, "good");
+    showReport(version);
+    done(2);
+    state.sampleFeatures = version.feature_names;
+    state.sampleRows = version.sample_rows.map(r => version.feature_names.map(f => r[f]));
+    state.sampleAnswers = version.sample_rows.map(r => r[version.target]);
+    await loadModels();
+  } catch (error) { say("upload-msg", error.message, "err"); }
+  finally { $("u-sample").disabled = false; }
+});
+
+async function rememberSamples(file, features) {
+  try {
+    const { header, rows } = parseCsv(await readText(file.slice(0, 262144)));
+    const index = features.map(f => header.indexOf(f));
+    if (index.includes(-1)) return;
+    const complete = rows.slice(0, 200).filter(r => r.length === header.length);
+    state.sampleRows = complete.map(r => index.map(i => r[i]));
+    const answer = header.indexOf($("u-target").value.trim() || "target");
+    state.sampleAnswers = answer === -1 ? [] : complete.map(r => r[answer]);
+    state.sampleFeatures = features;
+  } catch {}
+}
+
+// ---------------------------------------------------------------- 3. models
+
+const ACTIONS = {
+  staging: [["production", "Make live", "primary"], ["canary", "Canary 10%", ""], ["shadow", "Shadow", ""], ["ab", "A/B test", ""]],
+  archived: [["production", "Make live again", ""]],
+  canary: [["production", "Make live", "primary"], ["staging", "Stop", "danger"]],
+  shadow: [["canary", "Canary 10%", ""], ["ab", "A/B test", ""], ["production", "Make live", "primary"], ["staging", "Stop", "danger"]],
+  ab: [["production", "Make live", "primary"], ["staging", "Stop", "danger"]],
+  production: [],
+};
+const STAGE_NAMES = { production: "live", staging: "waiting", canary: "canary", shadow: "shadow", ab: "A/B test", archived: "retired" };
+
+async function experimentLine(name) {
+  try {
+    const e = await api(`/v1/models/${name}/experiment`);
+    const r = e.result, show = v => v == null ? "n/a" : (e.metric === "absolute error" ? fmt(v) : pct(v));
+    const tone = r.verdict === "b_wins" ? "good" : r.verdict === "a_wins" ? "bad" : "";
+    const p = r.p_value == null ? "" : ` (p = ${fmt(r.p_value, 4)})`;
+    return `<div class="abline ${tone}"><b>A/B test on ${esc(e.metric)}:</b> A (v${esc(e.a)}) ${show(r.a.mean)} from ${esc(r.a.outcomes)} outcomes, B (v${esc(e.b)}) ${show(r.b.mean)} from ${esc(r.b.outcomes)}. ${esc(r.summary)}${p}</div>`;
+  } catch { return ""; }
+}
+
+async function loadModels() {
+  const data = await api("/v1/models");
+  state.models = data.models;
+  const names = Object.keys(data.models);
+  $("models").innerHTML = names.length ? names.map(name => {
+    const versions = data.models[name];
+    const live = versions.some(v => v.stage === "production");
+    const rows = versions.slice().reverse().map(v => {
+      const buttons = (ACTIONS[v.stage] || [])
+        .filter(([stage]) => live || stage === "production" || stage === "staging")
+        .map(([stage, label, cls]) => `<button class="mini ${cls}" data-act="promote" data-name="${esc(name)}" data-version="${esc(v.version)}" data-stage="${stage}">${label}</button>`).join("");
+      const gate = v.kind === "llm" ? "" : (v.gate_failures == null ? `<span class="pill">no report</span>` : v.gate_failures.length ? `<span class="pill fail">check failed</span>` : `<span class="pill pass">check passed</span>`);
+      const share = v.stage === "production" || v.stage === "canary" || v.stage === "ab" ? ` <span class="muted small">${Math.round(100 * v.traffic_weight)}% of traffic</span>` : "";
+      const extra = (v.kind === "llm" ? "" : `<button class="mini" data-act="report" data-name="${esc(name)}" data-version="${esc(v.version)}">Report</button>`)
+        + `<button class="mini" data-act="note" data-name="${esc(name)}" data-version="${esc(v.version)}">${v.note ? "Edit note" : "Add note"}</button>`
+        + (["staging", "archived"].includes(v.stage) ? `<button class="mini danger" data-act="delete" data-name="${esc(name)}" data-version="${esc(v.version)}">Delete</button>` : "");
+      const note = v.note ? `<div class="note-line">${esc(v.note)}</div>` : "";
+      const main = `<tr class="has-acts"><td><b>v${esc(v.version)}</b></td><td><span class="pill ${esc(v.stage)}">${esc(STAGE_NAMES[v.stage] || v.stage)}</span>${share}</td><td>${esc(v.artifact_format || v.kind)}</td><td>${gate}</td></tr>`;
+      // the buttons get a row of their own, so nothing is cut off on a phone
+      return main + `<tr class="acts"><td colspan="4">${note}${buttons}${extra}<div data-note-slot="${esc(name)}:${esc(v.version)}"></div></td></tr>`;
+    }).join("");
+    const rollback = (live ? `<button class="mini danger" data-act="rollback" data-name="${esc(name)}">Roll back</button>` : "")
+      + `<button class="mini danger" data-act="delete-model" data-name="${esc(name)}">Delete model</button>`;
+    return `<h3>${esc(name)} ${rollback}</h3><div data-experiment="${esc(name)}"></div><table><thead><tr><th>Version</th><th>Status</th><th>Format</th><th>Quality</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }).join("") : `<div class="empty"><b>No models yet</b>Upload your first one in step 2 and it will show up here.</div>`;
+
+  for (const slot of document.querySelectorAll("[data-experiment]")) {
+    const name = slot.dataset.experiment;
+    if (data.models[name].some(v => v.stage === "ab")) experimentLine(name).then(html => { slot.innerHTML = html; });
+  }
+  const testable = names.filter(n => data.models[n].some(v => v.stage === "production" && v.kind !== "llm"));
+  if (names.length) done(2);
+  done(3, testable.length > 0);
+  const current = $("t-model").value;
+  $("t-model").innerHTML = testable.length ? testable.map(n => `<option>${esc(n)}</option>`).join("") : `<option value="">Nothing is live yet. Make a version live in step 3.</option>`;
+  if (testable.includes(current)) $("t-model").value = current;
+  await loadFeatures();
+}
+
+$("refresh").addEventListener("click", () => loadModels().then(() => say("models-msg", "Up to date.", "good")).catch(e => say("models-msg", e.message, "err")));
+
+$("models").addEventListener("click", async event => {
+  const button = event.target.closest("button[data-act]");
+  if (!button) return;
+  const { act, name, version, stage } = button.dataset;
+  if (act === "note") { editNote(name, version); return; }
+  if ((act === "delete" || act === "delete-model") && !armed(button)) return;
+  button.disabled = true; say("models-msg", "Working on it...", "busy");
+  try {
+    if (act === "report") {
+      showReport(await api(`/v1/models/${name}/versions/${version}`));
+      say("models-msg", ""); button.disabled = false;
+      $("report").scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    } else if (act === "delete") {
+      await api(`/v1/models/${name}/versions/${version}`, { method: "DELETE" });
+      say("models-msg", `${name} v${version} was deleted.`, "good");
+    } else if (act === "delete-model") {
+      const result = await api(`/v1/models/${name}?confirm=${encodeURIComponent(name)}`, { method: "DELETE" });
+      say("models-msg", `${name} and its ${result.deleted.versions} version(s) were deleted.`, "good");
+    } else if (act === "rollback") {
+      const result = await api(`/v1/models/${name}/rollback`, { method: "POST" });
+      say("models-msg", `Rolled back v${result.rolled_back}. Now serving v${result.serving}.`, "good");
+    } else {
+      const body = { stage, force: $("force").checked };
+      if (stage === "canary") body.weight = 0.1;
+      if (stage === "ab") body.weight = 0.5;
+      await api(`/v1/models/${name}/versions/${version}/promote`, { method: "POST", json: body });
+      const text = {
+        production: "is now live. Try it in step 4.",
+        canary: "is a canary with 10% of traffic.",
+        shadow: "is shadowing live traffic.",
+        ab: "is in an A/B test with the live version, half of users each. Results appear here as feedback arrives.",
+        staging: "was stopped.",
+      }[stage];
+      say("models-msg", `${name} v${version} ${text}`, "good");
+    }
+    await loadModels();
+  } catch (error) { say("models-msg", error.message, "err"); button.disabled = false; }
+});
+
+function editNote(name, version) {
+  const slot = document.querySelector(`[data-note-slot="${name}:${version}"]`);
+  if (!slot || slot.firstChild) return;
+  const current = ((state.models[name] || []).find(v => String(v.version) === String(version)) || {}).note || "";
+  slot.innerHTML = `<form class="note-edit"><input type="text" maxlength="500" placeholder="A note for this version"><button class="mini primary" type="submit">Save note</button></form>`;
+  const input = slot.querySelector("input"); input.value = current; input.focus();
+  slot.querySelector("form").addEventListener("submit", async event => {
+    event.preventDefault();
+    try {
+      await api(`/v1/models/${name}/versions/${version}`, { method: "PATCH", json: { note: input.value.trim() } });
+      say("models-msg", "Note saved.", "good");
+      await loadModels();
+    } catch (error) { say("models-msg", error.message, "err"); }
+  });
+}
+
+// ---------------------------------------------------------------- 4. test
+
+async function loadFeatures() {
+  const name = $("t-model").value;
+  state.features = []; $("t-inputs").innerHTML = ""; $("prediction").innerHTML = ""; say("predict-msg", "");
+  if (!name) return;
+  const live = (state.models[name] || []).find(v => v.stage === "production");
+  if (!live) return;
+  const detail = await api(`/v1/models/${name}/versions/${live.version}`);
+  state.features = detail.feature_names; state.task = detail.task;
+  if (detail.config && detail.config.target) $("c-target").value = detail.config.target;  // the answer column this model was trained with
+  $("t-inputs").innerHTML = state.features.map((f, i) => `<div><label class="field" for="f-${i}">${esc(f)}</label><input id="f-${i}" type="number" step="any" required placeholder="a number"></div>`).join("");
+  const same = state.sampleRows.length && JSON.stringify(state.sampleFeatures) === JSON.stringify(state.features);
+  $("t-sample").hidden = !same;
+}
+$("t-model").addEventListener("change", () => loadFeatures().catch(e => say("predict-msg", e.message, "err")));
+
+$("t-sample").addEventListener("click", () => {
+  const pick = Math.floor(Math.random() * state.sampleRows.length);
+  state.sampleRows[pick].forEach((value, i) => { $("f-" + i).value = value; });
+  state.pendingAnswer = (state.sampleAnswers || [])[pick];
+});
+
+$("predict-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("t-model").value;
+  if (!name) { say("predict-msg", "Nothing is live yet. Make a version live in step 3 first.", "err"); return; }
+  const instance = {};
+  state.features.forEach((f, i) => { instance[f] = Number($("f-" + i).value); });
+  say("predict-msg", "Asking the model...", "busy");
+  try {
+    const started = performance.now();
+    const body = await api(`/v1/models/${name}/predict`, { method: "POST", json: { instances: [instance] } });
+    const ms = Math.round(performance.now() - started);
+    state.lastPrediction = body.request_ids[0];
+    say("predict-msg", "");
+    done(4);
+    const value = typeof body.predictions[0] === "number" && !Number.isInteger(body.predictions[0]) ? fmt(body.predictions[0]) : body.predictions[0];
+    const confidence = body.confidences
+      ? `<div><progress max="100" value="${Math.round(100 * body.confidences[0])}"></progress></div><div class="conf">${pct(body.confidences[0])} sure</div>` : "";
+    $("prediction").innerHTML = `<div class="answer"><span class="cap">The model says</span><span class="big">${esc(value)}</span>${confidence}
+      <div class="meta">answered by v${esc(body.version)} in ${ms} ms</div></div>
+      <div class="actions"><button type="button" id="why-btn">Why this answer?</button></div><div id="why"></div>
+      <div class="feedback"><div class="small"><b>Was it right?</b> Tell the model the real answer and it counts towards live accuracy.</div>
+      <form id="feedback-form" class="inline"><input id="fb-label" type="text" placeholder="The real answer"><button type="submit">Save</button></form>
+      <div id="feedback-msg" class="msg"></div></div>`;
+    const payload = JSON.stringify({ instances: [instance] });
+    const url = `${location.origin}/v1/models/${name}/predict`;
+    const curl = `curl -X POST "${url}" \\\n  -H "X-API-Key: YOUR_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`;
+    const python = `import requests\n\nresponse = requests.post(\n    "${url}",\n    headers={"X-API-Key": "YOUR_API_KEY"},\n    json=${payload},\n    timeout=10,\n)\nprint(response.json()["predictions"][0])`;
+    state.snippets = { curl, python };
+    $("why").insertAdjacentHTML("afterend", `<details class="snippet"><summary>Use this from your own code</summary>
+      <div class="bar"><span>curl</span><button type="button" class="mini" data-copy="curl">Copy</button></div><pre>${esc(curl)}</pre>
+      <div class="bar"><span>Python</span><button type="button" class="mini" data-copy="python">Copy</button></div><pre>${esc(python)}</pre>
+      <div class="muted small">Put your own key where it says YOUR_API_KEY. A key with the client role is enough.</div></details>`);
+    for (const button of $("prediction").querySelectorAll("button[data-copy]")) button.addEventListener("click", () => copyText(state.snippets[button.dataset.copy], button));
+    if (state.pendingAnswer !== undefined) { $("fb-label").value = state.pendingAnswer; state.pendingAnswer = undefined; }
+    $("feedback-form").addEventListener("submit", sendFeedback);
+    $("why-btn").addEventListener("click", () => explainLast(name, instance));
+  } catch (error) { say("predict-msg", error.message, "err"); }
+});
+
+async function explainLast(name, instance) {
+  $("why-btn").disabled = true;
+  $("why").innerHTML = `<div class="msg busy">Working out which inputs mattered...</div>`;
+  try {
+    const e = await api(`/v1/models/${name}/explain`, { method: "POST", json: { instance } });
+    const points = e.explains.startsWith("probability");
+    const size = v => points ? (100 * Math.abs(v)).toFixed(1) + " points" : fmt(Math.abs(v));
+    const largest = Math.max(...e.contributions.map(c => Math.abs(c.contribution)), 1e-12);
+    const lines = e.contributions.map(c => {
+      const up = c.contribution >= 0;
+      return `<div class="line"><span><b>${esc(c.feature)}</b> = ${esc(fmt(c.value, 2))} <span class="muted">(usual ${esc(fmt(c.average, 2))})</span></span>
+        <span class="track2"><span class="mid"></span><i class="${up ? "up" : "down"}" data-w="${(50 * Math.abs(c.contribution) / largest).toFixed(1)}"></i></span>
+        <span class="amount ${up ? "up" : "down"}">${up ? "+" : "-"}${size(c.contribution)}</span></div>`;
+    }).join("");
+    const start = points ? pct(e.average_score) : fmt(e.average_score), end = points ? pct(e.score) : fmt(e.score);
+    $("why").innerHTML = `<div class="why"><div class="small"><b>What pushed the answer.</b> For an average row the model's ${points ? `confidence in "${esc(e.prediction)}"` : "prediction"} would be ${start}. Your values moved it to ${end}. Green pushed it up, red pulled it down.</div>
+      ${lines}<details><summary>How this is worked out</summary><div class="small muted">${esc(e.method)}. The amounts add up exactly to the gap between ${start} and ${end}.</div></details></div>`;
+    requestAnimationFrame(() => { for (const bar of $("why").querySelectorAll("i[data-w]")) bar.style.width = bar.dataset.w + "%"; });
+  } catch (error) { $("why").innerHTML = `<div class="msg err">${esc(error.message)}</div>`; }
+  finally { $("why-btn").disabled = false; }
+}
+
+const asLabel = text => (text !== "" && !Number.isNaN(Number(text))) ? Number(text) : text;
+
+async function sendFeedback(event) {
+  event.preventDefault();
+  const label = $("fb-label").value.trim();
+  if (!label || !state.lastPrediction) return;
+  try {
+    await api("/v1/feedback", { method: "POST", json: { items: [{ request_id: state.lastPrediction, label: asLabel(label) }] } });
+    say("feedback-msg", "Saved, thank you. Live accuracy on the dashboard now counts this prediction.", "good");
+  } catch (error) { say("feedback-msg", error.status === 403 ? "This key cannot save feedback. That needs a labeler or admin key." : error.message, "err"); }
+}
+
+function showPane(csv) {
+  $("pane-one").hidden = csv; $("pane-csv").hidden = !csv;
+  $("tab-one").classList.toggle("on", !csv); $("tab-csv").classList.toggle("on", csv);
+}
+$("tab-one").addEventListener("click", () => showPane(false));
+$("tab-csv").addEventListener("click", () => showPane(true));
+
+$("c-template").addEventListener("click", () => {
+  const name = $("t-model").value;
+  if (!name || !state.features.length) { say("csv-msg", "Nothing is live yet. Make a version live in step 3 first.", "err"); return; }
+  const target = $("c-target").value.trim();
+  const cell = text => /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const header = [...state.features, ...(target ? [target] : [])].map(cell).join(",");
+  download(`${name}-template.csv`, header + "\n", "text/csv");
+  say("csv-msg", `Saved ${name}-template.csv. Add one row per prediction under the header${target ? `, with the real answer in "${target}" if you know it` : ""}.`, "good");
+});
+
+$("c-run").addEventListener("click", async () => {
+  const name = $("t-model").value, file = $("c-file").files[0];
+  if (!name) { say("csv-msg", "Nothing is live yet. Make a version live in step 3 first.", "err"); return; }
+  if (!file) { say("csv-msg", "Pick a CSV file first.", "err"); return; }
+  $("c-run").disabled = true; $("csv-result").innerHTML = "";
+  try {
+    const { header, rows } = parseCsv(await readText(file));
+    const index = state.features.map(f => header.indexOf(f));
+    const missing = state.features.filter((f, i) => index[i] === -1);
+    if (missing.length) throw new Error("The file is missing these columns: " + missing.join(", "));
+    const targetIndex = header.indexOf($("c-target").value.trim());
+    const usable = rows.filter(r => r.length === header.length);
+    if (!usable.length) throw new Error("The file has no data rows.");
+    const predictions = [], confidences = [], ids = [];
+    const started = performance.now();
+    for (let at = 0; at < usable.length; at += 500) {
+      say("csv-msg", `Predicting rows ${at + 1} to ${Math.min(at + 500, usable.length)} of ${usable.length}...`, "busy");
+      const instances = usable.slice(at, at + 500).map(r => index.map(i => Number(r[i])));
+      const body = await api(`/v1/models/${name}/predict`, { method: "POST", json: { instances } });
+      predictions.push(...body.predictions); ids.push(...body.request_ids);
+      if (body.confidences) confidences.push(...body.confidences);
+    }
+    const seconds = (performance.now() - started) / 1000;
+    done(4);
+    const actual = targetIndex === -1 ? null : usable.map(r => r[targetIndex]);
+    const same = (a, b) => (!Number.isNaN(Number(a)) && !Number.isNaN(Number(b))) ? Number(a) === Number(b) : String(a) === String(b);
+    let cards = `<div class="card"><b>${usable.length}</b><span>rows predicted</span></div><div class="card"><b>${fmt(seconds, 2)} s</b><span>time taken</span></div>`;
+    if (actual && state.task === "classification") {
+      const right = predictions.filter((p, i) => same(p, actual[i])).length;
+      cards = `<div class="card good"><b>${pct(right / usable.length)}</b><span>got right (${right} of ${usable.length})</span></div>` + cards;
+    } else if (actual) {
+      const mae = predictions.reduce((sum, p, i) => sum + Math.abs(Number(p) - Number(actual[i])), 0) / usable.length;
+      cards = `<div class="card good"><b>${fmt(mae)}</b><span>average error</span></div>` + cards;
+    }
+    const head = `<tr><th>Row</th><th>Prediction</th>${confidences.length ? "<th>How sure</th>" : ""}${actual ? "<th>Real answer</th><th></th>" : ""}</tr>`;
+    const lines = predictions.slice(0, 15).map((p, i) => {
+      const mark = !actual || state.task !== "classification" ? "" : (same(p, actual[i]) ? `<span class="pill right">right</span>` : `<span class="pill wrong">wrong</span>`);
+      return `<tr><td>${i + 1}</td><td><b>${esc(p)}</b></td>${confidences.length ? `<td>${pct(confidences[i])}</td>` : ""}${actual ? `<td>${esc(actual[i])}</td><td>${mark}</td>` : ""}</tr>`;
+    }).join("");
+    $("csv-result").innerHTML = `<div class="result"><div class="cards">${cards}</div><div class="scroll"><table><thead>${head}</thead><tbody>${lines}</tbody></table></div>
+      <div class="muted small">Showing the first ${Math.min(15, predictions.length)} rows.</div></div>`;
+    say("csv-msg", "All done.", "good");
+    if (actual && $("c-feedback").checked) {
+      try {
+        for (let at = 0; at < ids.length; at += 5000) {
+          await api("/v1/feedback", { method: "POST", json: { items: ids.slice(at, at + 5000).map((id, i) => ({ request_id: id, label: asLabel(actual[at + i]) })) } });
+        }
+        say("csv-msg", "All done. The answers were saved as feedback.", "good");
+      } catch (error) { say("csv-msg", "Predictions are done, but feedback was not saved: " + (error.status === 403 ? "this key needs the labeler or admin role." : error.message), "err"); }
+    }
+  } catch (error) { say("csv-msg", error.message, "err"); }
+  finally { $("c-run").disabled = false; }
+});
+
+try { const guest = sessionStorage.getItem("modelgate-guest"); if (guest && state.key) guestMode(guest); } catch {}
+offerGuest();
+connect();
+// ---------------------------------------------------------------- theme
+(() => {
+  const root = document.documentElement, button = document.getElementById("theme");
+  const saved = () => { try { return localStorage.getItem("modelgate-theme"); } catch { return null; } };
+  const dark = () => (saved() ? saved() === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+  const apply = () => { if (saved()) root.dataset.theme = saved(); button.textContent = dark() ? "Light mode" : "Dark mode"; };
+  button.addEventListener("click", () => { try { localStorage.setItem("modelgate-theme", dark() ? "light" : "dark"); } catch {} apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>
