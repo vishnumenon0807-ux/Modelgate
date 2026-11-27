@@ -1,0 +1,32 @@
+# Public entry point. Caddy gets and renews a Let's Encrypt certificate for {$DOMAIN} on its own.
+# Ports 80 and 443 of the host must be open and the domain's DNS A record must point at the host.
+{$DOMAIN} {
+	encode gzip
+
+	# Metrics are for the internal Prometheus only.
+	@internal path /metrics
+	respond @internal 404
+
+	# Refuse oversized bodies before they reach the app (the app enforces its own limits too).
+	request_body {
+		max_size 250MB
+	}
+
+	# Every container of the modelgate service is an upstream, so `--scale modelgate=2` just works.
+	reverse_proxy {
+		dynamic a modelgate 8000 {
+			refresh 5s
+		}
+		lb_policy least_conn
+		lb_try_duration 2s
+		fail_duration 10s
+		# Keep the first 5 MB of a request body in memory. Without this a request that was refused
+		# by a dead replica cannot be replayed on a live one, and one dead replica takes both out.
+		request_buffers 5MB
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

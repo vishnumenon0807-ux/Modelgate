@@ -1,0 +1,49 @@
+# Where alerts go. Prometheus decides WHEN something is wrong (deploy/alerts.yml), this file decides
+# WHO hears about it.
+#
+# Setup: put a Slack incoming-webhook URL in deploy/alertmanager/secrets/slack_url (one line, no quotes).
+# The secrets folder is in .gitignore. See docs/DEPLOY.md for email and other receivers.
+route:
+  receiver: team
+  group_by: [alertname, model]
+  group_wait: 30s        # collect alerts that start together into one message
+  group_interval: 5m
+  repeat_interval: 4h    # remind every 4 hours while something is still wrong
+  routes:
+    # Things that need a person now: accuracy dropped, error rate, nobody watching canaries.
+    - matchers: [severity="page"]
+      receiver: urgent
+      group_wait: 10s
+      repeat_interval: 1h
+    # Interesting, never urgent.
+    - matchers: [severity="info"]
+      receiver: team
+      repeat_interval: 24h
+
+# While a model is failing requests, do not also send its latency warning.
+inhibit_rules:
+  - source_matchers: [alertname="HighErrorRate"]
+    target_matchers: [alertname="SlowPredictions"]
+    equal: [model]
+
+receivers:
+  - name: team
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/slack_url
+        send_resolved: true
+        title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+
+  - name: urgent
+    slack_configs:
+      - api_url_file: /etc/alertmanager/secrets/slack_url
+        send_resolved: true
+        title: 'URGENT {{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+    # Add a second channel for urgent alerts, for example email:
+    # email_configs:
+    #   - to: you@example.com
+    #     from: alerts@example.com
+    #     smarthost: smtp.example.com:587
+    #     auth_username: alerts@example.com
+    #     auth_password_file: /etc/alertmanager/secrets/smtp_password

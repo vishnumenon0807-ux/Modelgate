@@ -1,0 +1,197 @@
+# Kubernetes deployment. Needs a PostgreSQL instance (a service named postgres), an ingress controller and cert-manager (for TLS).
+# Model artifacts live in PostgreSQL, so the pods are stateless and need no shared volume.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: modelgate-config
+data:
+  MODELGATE_MAX_BATCH_SIZE: "64"
+  MODELGATE_MAX_BATCH_WAIT_MS: "5"
+  MODELGATE_DOCS_ENABLED: "false"
+  # Pods are scraped directly by Prometheus inside the cluster. The Ingress below does not route /metrics.
+  MODELGATE_METRICS_PUBLIC: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: modelgate-secrets
+type: Opaque
+stringData:
+  # Replace every value. Better: create this Secret from your secret manager, not from a file in git.
+  MODELGATE_DATABASE_URL: postgresql://modelgate:CHANGE_ME@postgres:5432/modelgate
+  REDIS_PASSWORD: CHANGE_ME_REDIS
+  MODELGATE_REDIS_URL: redis://:CHANGE_ME_REDIS@modelgate-redis:6379/0
+  MODELGATE_ADMIN_KEY: CHANGE_ME_TO_A_RANDOM_VALUE
+  MODELGATE_SIGNING_KEY: CHANGE_ME_TO_ANOTHER_RANDOM_VALUE
+---
+# Every replica serves predictions and runs the monitor loop. A lease in Redis makes sure only
+# one of them acts in each cycle, and another takes over if that one dies.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modelgate
+  labels: { app: modelgate, role: serving }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: modelgate, role: serving }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: { app: modelgate, role: serving }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: /metrics
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: modelgate
+          image: modelgate:0.6.0
+          ports: [{ containerPort: 8000, name: http }]
+          envFrom:
+            - configMapRef: { name: modelgate-config }
+            - secretRef: { name: modelgate-secrets }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 500m, memory: 384Mi }
+            limits: { cpu: "2", memory: 1Gi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+# Redis holds the shared rate-limit counters, carries cache invalidations between replicas and
+# stores the monitor lease. It keeps nothing that cannot be lost, so one small pod is enough.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: modelgate-redis
+  labels: { app: modelgate-redis }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: modelgate-redis }
+  template:
+    metadata:
+      labels: { app: modelgate-redis }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: ["--save", "", "--appendonly", "no", "--requirepass", "$(REDIS_PASSWORD)", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom: { secretKeyRef: { name: modelgate-secrets, key: REDIS_PASSWORD } }
+          ports: [{ containerPort: 6379, name: redis }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modelgate-redis
+spec:
+  selector: { app: modelgate-redis }
+  ports:
+    - { name: redis, port: 6379, targetPort: redis }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: modelgate
+spec:
+  selector: { app: modelgate, role: serving }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+# Only the API, the health check and the dashboard page are reachable from outside. /metrics is not routed.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: modelgate
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/proxy-body-size: 250m
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [modelgate.example.com]
+      secretName: modelgate-tls
+  rules:
+    - host: modelgate.example.com
+      http:
+        paths:
+          - { path: /v1, pathType: Prefix, backend: { service: { name: modelgate, port: { name: http } } } }
+          - { path: /healthz, pathType: Exact, backend: { service: { name: modelgate, port: { name: http } } } }
+          - { path: /, pathType: Exact, backend: { service: { name: modelgate, port: { name: http } } } }
+          - { path: /console, pathType: Exact, backend: { service: { name: modelgate, port: { name: http } } } }
+---
+# Pods accept traffic on 8000 only, and may talk out to DNS, PostgreSQL and HTTPS (LLM providers).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: modelgate
+spec:
+  podSelector:
+    matchLabels: { app: modelgate }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8000, protocol: TCP }]
+  egress:
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+        - { port: 5432, protocol: TCP }
+        - { port: 6379, protocol: TCP }
+        - { port: 443, protocol: TCP }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: modelgate
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: modelgate, role: serving }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: modelgate
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: modelgate }
+  minReplicas: 2
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 70 }

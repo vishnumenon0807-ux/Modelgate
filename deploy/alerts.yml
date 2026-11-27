@@ -1,0 +1,83 @@
+groups:
+  - name: modelgate
+    rules:
+      - alert: ModelAccuracyDropped
+        expr: modelgate_score_drop > 0.05
+        for: 10m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.model }} v{{ $labels.version }} is scoring below its holdout baseline"
+
+      - alert: FeatureDrift
+        expr: modelgate_feature_psi > 0.25
+        for: 15m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $labels.model }} v{{ $labels.version }}: feature {{ $labels.feature }} has drifted (PSI {{ $value }})"
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (model, version) (rate(modelgate_requests_total{status="error"}[5m]))
+            / sum by (model, version) (rate(modelgate_requests_total[5m])) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.model }} v{{ $labels.version }} is failing more than 2% of requests"
+
+      - alert: HallucinationRateHigh
+        expr: |
+          sum by (model, version) (rate(modelgate_flagged_generations_total[15m]))
+            / sum by (model, version) (rate(modelgate_groundedness_score_count[15m])) > 0.2
+        for: 15m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $labels.model }} v{{ $labels.version }}: more than 20% of checked answers are flagged"
+
+      - alert: SlowPredictions
+        expr: |
+          histogram_quantile(0.95, sum by (le, model) (rate(modelgate_request_latency_seconds_bucket[5m]))) > 0.25
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $labels.model }} p95 latency is above 250 ms"
+
+      - alert: PredictionLogsDropped
+        expr: increase(modelgate_log_dropped_total[10m]) > 0
+        labels: { severity: warn }
+        annotations:
+          summary: "Prediction logs are being dropped, monitoring data is incomplete"
+
+      - alert: AuthFailuresSpike
+        expr: sum(rate(modelgate_auth_failures_total{reason="invalid"}[5m])) > 1
+        for: 5m
+        labels: { severity: warn }
+        annotations:
+          summary: "More than one invalid API key per second for 5 minutes, someone may be guessing keys"
+
+      - alert: ClientsRateLimited
+        expr: sum by (key) (rate(modelgate_rate_limited_total[5m])) > 0.5
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "Key {{ $labels.key }} keeps hitting its rate limit"
+
+      - alert: RedisUnavailable
+        expr: sum(rate(modelgate_redis_errors_total[5m])) > 0
+        for: 5m
+        labels: { severity: warn }
+        annotations:
+          summary: "Redis is failing: rate limits are per replica and the monitor loop is paused until it is back"
+
+      - alert: NoMonitorLeader
+        expr: max(modelgate_monitor_leader) == 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "No replica holds the monitor lease, so nothing is watching canaries"
+
+      - alert: ShadowDisagrees
+        expr: modelgate_shadow_agreement < 0.9
+        for: 15m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.model }} shadow v{{ $labels.version }} agrees with production on under 90% of requests"
