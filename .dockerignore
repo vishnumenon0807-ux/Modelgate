@@ -1,0 +1,16 @@
+.git
+.venv
+__pycache__
+*.db
+artifacts
+examples/out
+tests
+.pytest_cache
+.ruff_cache
+.env
+.github
+docs
+deploy
+scripts
+examples
+models
