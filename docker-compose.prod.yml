@@ -1,0 +1,110 @@
+# A live server on one host (any VPS with Docker): HTTPS on 443, everything else private.
+#   cp .env.example .env    (set DOMAIN, POSTGRES_PASSWORD, MODELGATE_ADMIN_KEY, MODELGATE_SIGNING_KEY)
+#   docker compose -f docker-compose.prod.yml up -d --build
+# See docs/DEPLOY.md.
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [modelgate]
+
+  modelgate:
+    build: .
+    restart: unless-stopped
+    # No published port: only Caddy and Prometheus can reach the app.
+    expose: ["8000"]
+    environment:
+      MODELGATE_DATABASE_URL: postgresql://modelgate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/modelgate
+      MODELGATE_ADMIN_KEY: ${MODELGATE_ADMIN_KEY:?set MODELGATE_ADMIN_KEY in .env}
+      MODELGATE_REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+      MODELGATE_SIGNING_KEY: ${MODELGATE_SIGNING_KEY:?set MODELGATE_SIGNING_KEY in .env}
+      MODELGATE_METRICS_PUBLIC: "true"   # Caddy answers 404 for /metrics from outside
+      MODELGATE_DOCS_ENABLED: "false"
+      # For the NLI hallucination check, also mount the model (see docs/DEPLOY.md):
+      # MODELGATE_NLI_MODEL_DIR: /models/nli
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: modelgate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: modelgate
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U modelgate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # No persistence: it only holds rate-limit counters and the monitor lease, all safe to lose.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    restart: unless-stopped
+    # Bound to localhost. Reach it with an SSH tunnel: ssh -L 9090:127.0.0.1:9090 you@host
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    depends_on: [modelgate]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:9093:9093"]
+    volumes:
+      - ./deploy/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./deploy/alertmanager/secrets:/etc/alertmanager/secrets:ro
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    restart: unless-stopped
+    # Bound to localhost like Prometheus: ssh -L 3000:127.0.0.1:3000 you@host, then open http://localhost:3000
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?set GRAFANA_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/modelgate.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+
+volumes:
+  grafana_data:
+  pgdata:
+  promdata:
+  caddy_data:
+  caddy_config:
